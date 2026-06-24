@@ -151,3 +151,53 @@ csrf:
   enabled: false
   # 白名单（多个用逗号分隔）
   whites: /druid
+
+
+#  切换模型只需修改 provider + 对应的 api-key / model-name
+# ============================================================
+
+ai:
+  model:
+    # ── 当前启用的提供商 ────────────────────────────────────────
+    # 可选值: dashscope | openai | deepseek | ollama
+    provider: deepseek
+
+    # ── API Key（dashscope / openai / deepseek 需要）────────────
+    api-key: sk-305d39d29ab44750b63f8a57664e47e1
+
+    # ── 模型名称 ────────────────────────────────────────────────
+    # dashscope : qwen-turbo（快/便宜）| qwen-plus（均衡）| qwen-max（最强）
+    # openai    : gpt-4o-mini | gpt-4o
+    # deepseek  : deepseek-v4-flash（快/便宜）| deepseek-v4-pro（最强）
+    # ollama    : qwen2.5 | llama3.2 | mistral（本地运行）
+    model-name: deepseek-v4-flash
+
+    # ── Ollama 专用（本地部署时填写）────────────────────────────
+    #base-url: http://localhost:11434
+
+    # ── 通用参数 ────────────────────────────────────────────────
+    max-tokens: 2048
+    temperature: 0.7
+    max-history-messages: 20
+
+    # ── 系统提示词（支持自定义 AI 角色与行为）───────────────────
+    system-prompt: 你是一个专业、友好的 AI 助手，请用中文回答问题。
+
+# ============================================================
+#  切换示例
+# ============================================================
+#
+#  → 切换为 DeepSeek：
+#    provider: deepseek
+#    api-key: sk-deepseek的key
+#    model-name: deepseek-v4-flash
+#
+#  → 切换为本地 Ollama（完全免费，需先运行 ollama serve）：
+#    provider: ollama
+#    base-url: http://localhost:11434
+#    model-name: qwen2.5
+#
+#  → 切换为 OpenAI：
+#    provider: openai
+#    api-key: sk-openai的key
+#    model-name: gpt-4o-mini

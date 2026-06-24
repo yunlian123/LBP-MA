@@ -9,7 +9,7 @@
     </parent>
     <modelVersion>4.0.0</modelVersion>
     <packaging>jar</packaging>
-    <artifactId>ruoyi-admin</artifactId>
+    <artifactId>lbp-admin</artifactId>
 
     <description>
         web服务入口
@@ -45,6 +45,12 @@
         <dependency>
             <groupId>com.ruoyi</groupId>
             <artifactId>lbp-quartz</artifactId>
+        </dependency>
+
+        <!-- AI应用模块-->
+        <dependency>
+            <groupId>com.ruoyi</groupId>
+            <artifactId>lbp-ai</artifactId>
         </dependency>
 
 
