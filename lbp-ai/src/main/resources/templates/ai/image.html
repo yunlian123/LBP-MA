@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+    <th:block th:include="include :: header('AI文生图')" />
+    <style>
+        .image-container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            height: calc(100vh - 120px);
+        }
+        .generate-panel {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow-y: auto;
+        }
+        .history-panel {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow-y: auto;
+        }
+        .history-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .image-card {
+            border: 1px solid #e4e7ed;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: all 0.3s;
+        }
+        .image-card:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            transform: translateY(-2px);
+        }
+        .image-card img {
+            width: 100%;
+            height: 250px;
+            object-fit: cover;
+            display: block;
+        }
+        .image-card .card-body {
+            padding: 12px;
+        }
+        .image-card .prompt-text {
+            font-size: 13px;
+            color: #606266;
+            margin-bottom: 8px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .image-card .meta-info {
+            font-size: 12px;
+            color: #909399;
+            display: flex;
+            justify-content: space-between;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        .status-completed {
+            background: #f0f9ff;
+            color: #67c23a;
+        }
+        .status-running {
+            background: #fdf6ec;
+            color: #e6a23c;
+        }
+        .status-failed {
+            background: #fef0f0;
+            color: #f56c6c;
+        }
+        .loading-spinner {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+        .loading-spinner.active {
+            display: block;
+        }
+    </style>
+</head>
+<body class="gray-bg">
+    <div class="container-div">
+        <div class="image-container">
+            <!-- 左侧生成面板 -->
+            <div class="generate-panel">
+                <h4 style="margin-top: 0; color: #303133;">
+                    <i class="fa fa-picture-o" style="color: #409eff;"></i> AI 文生图
+                </h4>
+                
+                <form id="generateForm">
+                    <div class="form-group">
+                        <label>提示词 <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="prompt" name="prompt" rows="4" 
+                                  placeholder="描述你想要生成的图片，例如：一只在月光下奔跑的银色狼，背景是雪山"
+                                  required></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>反向提示词（可选）</label>
+                        <textarea class="form-control" id="negativePrompt" name="negativePrompt" rows="2" 
+                                  placeholder="不想出现的内容，例如：模糊、低质量、变形"></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>图片尺寸</label>
+                        <select class="form-control" id="sizeSelect">
+                            <option value="1024*1024">1024 × 1024（正方形）</option>
+                            <option value="1024*768">1024 × 768（横向）</option>
+                            <option value="768*1024">768 × 1024（纵向）</option>
+                            <option value="512*512">512 × 512（小图）</option>
+                        </select>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary btn-block" id="generateBtn">
+                        <i class="fa fa-magic"></i> 生成图片
+                    </button>
+                </form>
+                
+                <div class="loading-spinner" id="loadingSpinner">
+                    <i class="fa fa-spinner fa-spin fa-3x" style="color: #409eff;"></i>
+                    <p style="margin-top: 15px; color: #606266;">正在生成图片，请稍候...</p>
+                    <p style="font-size: 12px; color: #909399;">通常需要 10-30 秒</p>
+                </div>
+            </div>
+            
+            <!-- 右侧历史记录 -->
+            <div class="history-panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                    <h4 style="margin: 0; color: #303133;">
+                        <i class="fa fa-history" style="color: #67c23a;"></i> 生成历史
+                    </h4>
+                    <button class="btn btn-sm btn-default" onclick="loadHistory()">
+                        <i class="fa fa-refresh"></i> 刷新
+                    </button>
+                </div>
+                
+                <div id="historyContainer">
+                    <div class="history-grid" id="historyGrid">
+                        <!-- 历史记录将在这里动态加载 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <th:block th:include="include :: footer" />
+    <script th:inline="javascript">
+        var prefix = ctx + "ai/image";
+        
+        $(function() {
+            loadHistory();
+            
+            // 表单提交
+            $('#generateForm').on('submit', function(e) {
+                e.preventDefault();
+                generateImage();
+            });
+        });
+        
+        // 生成图片
+        function generateImage() {
+            var prompt = $('#prompt').val().trim();
+            if (!prompt) {
+                $.modal.msgWarning("请输入提示词");
+                return;
+            }
+            
+            var size = $('#sizeSelect').val().split('*');
+            var width = parseInt(size[0]);
+            var height = parseInt(size[1]);
+            
+            // 显示加载状态
+            $('#loadingSpinner').addClass('active');
+            $('#generateBtn').prop('disabled', true);
+            
+            $.ajax({
+                url: prefix + '/generate',
+                type: 'POST',
+                data: {
+                    prompt: prompt,
+                    negativePrompt: $('#negativePrompt').val(),
+                    width: width,
+                    height: height
+                },
+                success: function(result) {
+                    $('#loadingSpinner').removeClass('active');
+                    $('#generateBtn').prop('disabled', false);
+                    
+                    if (result.code == 0) {
+                        $.modal.msgSuccess("图片生成成功");
+                        $('#prompt').val('');
+                        loadHistory();
+                    } else {
+                        $.modal.msgError("生成失败：" + result.msg);
+                    }
+                },
+                error: function() {
+                    $('#loadingSpinner').removeClass('active');
+                    $('#generateBtn').prop('disabled', false);
+                    $.modal.msgError("请求失败，请重试");
+                }
+            });
+        }
+        
+        // 加载历史记录
+        function loadHistory() {
+            $.ajax({
+                url: prefix + '/list',
+                type: 'POST',
+                data: {
+                    limit: 20
+                },
+                success: function(result) {
+                    renderHistory(result.rows || []);
+                }
+            });
+        }
+        
+        // 渲染历史记录
+        function renderHistory(tasks) {
+            var html = '';
+            
+            if (tasks.length === 0) {
+                html = '<div style="text-align: center; padding: 60px 20px; color: #909399;">' +
+                       '<i class="fa fa-picture-o fa-4x" style="margin-bottom: 15px; opacity: 0.3;"></i>' +
+                       '<p>暂无生成记录</p>' +
+                       '</div>';
+            } else {
+                tasks.forEach(function(task) {
+                    var statusClass = 'status-' + task.status.toLowerCase();
+                    var statusText = getStatusText(task.status);
+                    
+                    html += '<div class="image-card">';
+                    
+                    if (task.status === 'COMPLETED' && task.imageUrl) {
+                        html += '<img src="' + task.imageUrl + '" alt="生成的图片" ' +
+                               'onclick="showImageDetail(\'' + task.id + '\')" style="cursor: pointer;">';
+                    } else if (task.status === 'FAILED') {
+                        html += '<div style="height: 250px; background: #f5f7fa; display: flex; align-items: center; ' +
+                               'justify-content: center; color: #f56c6c;">' +
+                               '<i class="fa fa-exclamation-circle fa-3x"></i></div>';
+                    } else {
+                        html += '<div style="height: 250px; background: #f5f7fa; display: flex; align-items: center; ' +
+                               'justify-content: center; color: #909399;">' +
+                               '<i class="fa fa-clock-o fa-3x"></i></div>';
+                    }
+                    
+                    html += '<div class="card-body">';
+                    html += '<div class="prompt-text" title="' + escapeHtml(task.prompt) + '">' + 
+                           escapeHtml(task.prompt) + '</div>';
+                    html += '<div class="meta-info">';
+                    html += '<span>' + task.width + '×' + task.height + '</span>';
+                    html += '<span class="status-badge ' + statusClass + '">' + statusText + '</span>';
+                    html += '</div>';
+                    html += '<div class="meta-info" style="margin-top: 5px;">';
+                    html += '<span>' + formatTime(task.createTime) + '</span>';
+                    if (task.status === 'COMPLETED') {
+                        html += '<button class="btn btn-xs btn-danger" onclick="deleteTask(\'' + task.id + '\')">' +
+                               '<i class="fa fa-trash"></i></button>';
+                    }
+                    html += '</div>';
+                    html += '</div>';
+                    html += '</div>';
+                });
+            }
+            
+            $('#historyGrid').html(html);
+        }
+        
+        // 获取状态文本
+        function getStatusText(status) {
+            var statusMap = {
+                'PENDING': '等待中',
+                'RUNNING': '生成中',
+                'COMPLETED': '已完成',
+                'FAILED': '失败'
+            };
+            return statusMap[status] || status;
+        }
+        
+        // 格式化时间
+        function formatTime(timeStr) {
+            if (!timeStr) return '';
+            var date = new Date(timeStr);
+            var now = new Date();
+            var diff = now - date;
+            
+            if (diff < 60000) return '刚刚';
+            if (diff < 3600000) return Math.floor(diff / 60000) + '分钟前';
+            if (diff < 86400000) return Math.floor(diff / 3600000) + '小时前';
+            
+            return date.toLocaleDateString('zh-CN');
+        }
+        
+        // HTML 转义
+        function escapeHtml(text) {
+            if (!text) return '';
+            var div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // 显示图片详情
+        function showImageDetail(taskId) {
+            $.ajax({
+                url: prefix + '/detail/' + taskId,
+                type: 'GET',
+                success: function(result) {
+                    if (result.code == 0 && result.data) {
+                        var task = result.data;
+                        layer.open({
+                            type: 1,
+                            title: '图片详情',
+                            area: ['800px', '600px'],
+                            content: '<div style="padding: 20px;">' +
+                                    '<img src="' + task.imageUrl + '" style="width: 100%; max-height: 400px; object-fit: contain;">' +
+                                    '<div style="margin-top: 15px;">' +
+                                    '<p><strong>提示词：</strong>' + escapeHtml(task.prompt) + '</p>' +
+                                    '<p><strong>尺寸：</strong>' + task.width + ' × ' + task.height + '</p>' +
+                                    '<p><strong>生成时间：</strong>' + task.createTime + '</p>' +
+                                    '</div></div>'
+                        });
+                    }
+                }
+            });
+        }
+        
+        // 删除任务
+        function deleteTask(taskId) {
+            layer.confirm('确认删除该记录吗？', {
+                icon: 3,
+                title: '提示'
+            }, function(index) {
+                $.ajax({
+                    url: prefix + '/remove',
+                    type: 'POST',
+                    data: {
+                        taskId: taskId
+                    },
+                    success: function(result) {
+                        if (result.code == 0) {
+                            $.modal.msgSuccess("删除成功");
+                            loadHistory();
+                        } else {
+                            $.modal.msgError("删除失败");
+                        }
+                    }
+                });
+                layer.close(index);
+            });
+        }
+    </script>
+</body>
+</html>
